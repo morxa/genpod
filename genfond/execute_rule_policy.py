@@ -3,9 +3,12 @@ import random
 from typing import Collection, Mapping, Optional
 
 import dlplan.core
-from dlplan.core import InstanceInfo, SyntacticElementFactory
+from dlplan.core import InstanceInfo, SyntacticElementFactory, VocabularyInfo
 from pddl.action import Action
 from pddl.core import Domain, Problem
+from pddl.logic import Predicate
+from pddl.logic.base import And, ForallCondition, Not
+from pddl.logic.effects import When
 
 from genfond.partially_observable_problem import PartiallyObservableProblem
 
@@ -97,6 +100,101 @@ def bool_eval_state(
     return bool_eval_from_eval(feature_eval)
 
 
+def _effect_predicate_names(effect) -> set[str]:
+    """The names of all predicates that the effect may add or delete."""
+    if isinstance(effect, Predicate):
+        return {effect.name}
+    if isinstance(effect, Not):
+        return _effect_predicate_names(effect.argument)
+    if isinstance(effect, When):
+        return _effect_predicate_names(effect.effect)
+    if isinstance(effect, (And, ForallCondition)):
+        operands = effect.operands if isinstance(effect, And) else [effect.condition]
+        return set().union(*[_effect_predicate_names(op) for op in operands])
+    return set()
+
+
+def _changing_predicate_names(grounding: Grounding, actions: Collection[Action]) -> set[str]:
+    """Names of the predicates whose atoms may change when applying any of the given actions."""
+    names: set[str] = set()
+    for action in actions:
+        names |= _effect_predicate_names(action.effect)
+    # Applying a K literal also changes its inverse and the other values of its variables.
+    for name in list(names):
+        if name.startswith("K_pos_"):
+            names.add(f"K_neg_{name[6:]}")
+        elif name.startswith("K_neg_"):
+            names.add(f"K_pos_{name[6:]}")
+    for var in grounding.state_and_observable_variables.values():
+        var_names = {literal.name for literal in var}
+        if var_names & names:
+            names |= var_names
+            names |= {f"K_neg_{n[6:]}" for n in var_names if n.startswith("K_pos_")}
+            names |= {f"K_pos_{n[6:]}" for n in var_names if n.startswith("K_neg_")}
+    return names
+
+
+class _FeatureEvaluator:
+    """Evaluates the policy features on the states of one problem.
+
+    Most atoms of a K-translated state never change (static predicates and their closed-world K_neg
+    atoms). They and the goal atoms are registered once as static atoms of the dlplan instance, and
+    only the remaining atoms of a state are passed to dlplan. If a state does not contain all static
+    atoms, it is evaluated on an instance without static atoms instead.
+    """
+
+    def __init__(
+        self,
+        vocabulary: VocabularyInfo,
+        domain: Domain,
+        problem: Problem,
+        features: dict[str, Feature],
+        config: dict,
+        grounding: Grounding,
+        actions: Collection[Action],
+    ):
+        self.vocabulary = vocabulary
+        self.domain = domain
+        self.problem = problem
+        self.features = features
+        self.config = config
+        self._full: Optional[tuple[InstanceInfo, dict]] = None
+        self.static_atoms: frozenset = frozenset()
+        self.static_instance: Optional[InstanceInfo] = None
+        self.static_mapping: dict = {}
+        if config["include_actions"]:
+            return
+        instance, mapping = construct_instance_info(vocabulary, domain, problem, 0, config)
+        changing = _changing_predicate_names(grounding, actions)
+        self.static_atoms = frozenset(
+            atom
+            for atom in problem.init
+            if isinstance(atom, Predicate) and atom.name not in changing and atom in mapping
+        )
+        for atom in self.static_atoms | _get_state_from_goal(problem.goal, problem, problem.domain):
+            instance.add_static_atom(atom.name, [str(t) for t in atom.terms])
+        self.static_instance, self.static_mapping = instance, mapping
+        log.debug("%d static atoms", len(self.static_atoms))
+
+    def _full_instance(self) -> tuple[InstanceInfo, dict]:
+        if self._full is None:
+            self._full = construct_instance_info(self.vocabulary, self.domain, self.problem, 0, self.config)
+        return self._full
+
+    def dlplan_state(self, state: State) -> dlplan.core.State:
+        if self.static_instance is not None:
+            dynamic = state - self.static_atoms
+            if len(state) - len(dynamic) == len(self.static_atoms):  # all static atoms are in the state
+                return dlplan.core.State(-1, self.static_instance, [self.static_mapping[atom] for atom in dynamic])
+            log.warning("State does not contain all static atoms, evaluating features on the full state")
+        instance, mapping = self._full_instance()
+        return _get_dlplan_state(instance, mapping, self.problem, state, self.config)
+
+    def evaluate(self, state: State) -> dict[str, int]:
+        dlplan_state = self.dlplan_state(state)
+        return {fstring: feature.evaluate(dlplan_state) for fstring, feature in self.features.items()}
+
+
 def bool_eval_from_eval(feature_eval: dict[str, int]) -> dict[str, Cond]:
     return {feature: feature_eval_to_cond(feature, eval) for feature, eval in feature_eval.items()}
 
@@ -152,7 +250,6 @@ def execute_rule_policy(domain: Domain, problem: PartiallyObservableProblem, pol
     )
     vocabulary = construct_vocabulary_info(domain, config)
     factory = SyntacticElementFactory(vocabulary)
-    instance, mapping = construct_instance_info(vocabulary, domain, problem, 0, config)
     features = dict()
     for feature in policy.features:
         if feature.startswith("b_"):
@@ -170,6 +267,9 @@ def execute_rule_policy(domain: Domain, problem: PartiallyObservableProblem, pol
     sensing_actions = convert_sensing_model_to_actions(grounded_sensing_models, grounding.grounded_observable_variables)
     log.debug("Grounding actions done.")
     true_observations = grounding.problem.hidden_predicates.copy() if grounding.problem.hidden_predicates else []
+    evaluator = _FeatureEvaluator(
+        vocabulary, domain, problem, features, config, grounding, list(grounded_actions) + sensing_actions
+    )
     sensing_actions_by_name: dict[str, list[Action]] = {}
     for sensing_action in sensing_actions:
         sensing_actions_by_name.setdefault(sensing_action.name, []).append(sensing_action)
@@ -197,7 +297,7 @@ def execute_rule_policy(domain: Domain, problem: PartiallyObservableProblem, pol
             debug = log.isEnabledFor(logging.DEBUG)
             if debug:
                 log.debug("New state: %s", state_string(state))
-            feature_eval = eval_state(instance, mapping, features, problem, state, config)
+            feature_eval = evaluator.evaluate(state)
             bool_feature_eval = bool_eval_from_eval(feature_eval)
             enabled_rules = {rule for rule in policy.rules if state_satisfies_rule_conds(bool_feature_eval, rule.conds)}
             if debug:
@@ -224,7 +324,7 @@ def execute_rule_policy(domain: Domain, problem: PartiallyObservableProblem, pol
                         len(succs),
                         ";\n ".join([state_string(s) for s in succs]),
                     )
-                succs_evals = [eval_state(instance, mapping, features, problem, succ, config) for succ in succs]
+                succs_evals = [evaluator.evaluate(succ) for succ in succs]
                 succs_diffs = {eval_state_diff(feature_eval, succ_eval) for succ_eval in succs_evals}
                 if debug:
                     log.debug("succs_evals: %s", succs_evals)
