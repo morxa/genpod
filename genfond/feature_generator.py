@@ -85,13 +85,21 @@ def _compute_state_from_goal(
 
 
 def construct_instance_info(
-    vocabulary: VocabularyInfo, domain: Domain, problem: Problem, problem_id: int, config: Mapping
+    vocabulary: VocabularyInfo,
+    domain: Domain,
+    problem: Problem,
+    problem_id: int,
+    config: Mapping,
+    ground_predicates: Optional[Collection[Predicate]] = None,
 ) -> tuple[InstanceInfo, dict[Predicate, Atom]]:
+    """Build the dlplan instance; ground_predicates, if given, must be ground_domain_predicates(domain, problem)."""
     instance = InstanceInfo(problem_id, vocabulary)
     map = dict()
     for object in problem.objects:
         instance.add_object(object.name)
-    for predicate in ground_domain_predicates(domain, problem):
+    if ground_predicates is None:
+        ground_predicates = ground_domain_predicates(domain, problem)
+    for predicate in ground_predicates:
         map[predicate] = instance.add_atom(predicate.name, [str(t) for t in predicate.terms])
         goal_predicate = Predicate(f"{predicate.name}_G", *predicate.terms)
         map[goal_predicate] = instance.add_atom(goal_predicate.name, [str(t) for t in predicate.terms])

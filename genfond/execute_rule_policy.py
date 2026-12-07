@@ -176,7 +176,9 @@ class _FeatureEvaluator:
         self.static_mapping: dict = {}
         if config["include_actions"]:
             return
-        instance, mapping = construct_instance_info(vocabulary, domain, problem, 0, config)
+        instance, mapping = construct_instance_info(
+            vocabulary, domain, problem, 0, config, grounding.grounded_predicates
+        )
         changing = _changing_predicate_names(grounding, problem)
         self.static_atoms = frozenset(
             atom
