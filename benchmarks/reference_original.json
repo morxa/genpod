@@ -1,0 +1,538 @@
+{
+ "binary-search-p05": {
+  "worlds": [
+   {
+    "plans": [
+     [
+      "test(p2)",
+      "test(p3)",
+      "test(p4)",
+      "discover(p4)"
+     ]
+    ],
+    "error": null,
+    "time": 0.07990458197309636,
+    "steps": 4
+   },
+   {
+    "plans": [
+     [
+      "test(p2)",
+      "test(p3)",
+      "test(p4)",
+      "discover(p3)"
+     ]
+    ],
+    "error": null,
+    "time": 0.08945805698749609,
+    "steps": 4
+   },
+   {
+    "plans": [
+     [
+      "test(p2)",
+      "test(p3)",
+      "discover(p2)"
+     ]
+    ],
+    "error": null,
+    "time": 0.0557726250262931,
+    "steps": 3
+   },
+   {
+    "plans": [
+     [
+      "test(p2)",
+      "test(p1)",
+      "discover(p0)"
+     ]
+    ],
+    "error": null,
+    "time": 0.048245076002785936,
+    "steps": 3
+   },
+   {
+    "plans": [
+     [
+      "test(p2)",
+      "test(p1)",
+      "discover(p1)"
+     ]
+    ],
+    "error": null,
+    "time": 0.061146392981754616,
+    "steps": 3
+   }
+  ],
+  "time": 0.3345858779794071
+ },
+ "binary-search-p10": {
+  "worlds": [
+   {
+    "plans": [
+     [
+      "test(p5)",
+      "test(p7)",
+      "test(p9)",
+      "discover(p9)"
+     ]
+    ],
+    "error": null,
+    "time": 0.2483578069950454,
+    "steps": 4
+   },
+   {
+    "plans": [
+     [
+      "test(p5)",
+      "test(p7)",
+      "test(p9)",
+      "test(p8)",
+      "discover(p8)"
+     ]
+    ],
+    "error": null,
+    "time": 0.48564799601444975,
+    "steps": 5
+   },
+   {
+    "plans": [
+     [
+      "test(p5)",
+      "test(p7)",
+      "test(p9)",
+      "test(p8)",
+      "discover(p7)"
+     ]
+    ],
+    "error": null,
+    "time": 0.4871216129977256,
+    "steps": 5
+   },
+   {
+    "plans": [
+     [
+      "test(p5)",
+      "test(p7)",
+      "test(p6)",
+      "discover(p6)"
+     ]
+    ],
+    "error": null,
+    "time": 0.22713845697580837,
+    "steps": 4
+   },
+   {
+    "plans": [
+     [
+      "test(p5)",
+      "test(p7)",
+      "test(p6)",
+      "discover(p5)"
+     ]
+    ],
+    "error": null,
+    "time": 0.19362990200170316,
+    "steps": 4
+   },
+   {
+    "plans": [
+     [
+      "test(p5)",
+      "test(p2)",
+      "test(p3)",
+      "test(p4)",
+      "discover(p4)"
+     ]
+    ],
+    "error": null,
+    "time": 0.3105007940030191,
+    "steps": 5
+   },
+   {
+    "plans": [
+     [
+      "test(p5)",
+      "test(p2)",
+      "test(p3)",
+      "test(p4)",
+      "discover(p3)"
+     ]
+    ],
+    "error": null,
+    "time": 0.24712967599043623,
+    "steps": 5
+   },
+   {
+    "plans": [
+     [
+      "test(p5)",
+      "test(p2)",
+      "test(p3)",
+      "discover(p2)"
+     ]
+    ],
+    "error": null,
+    "time": 0.307199170027161,
+    "steps": 4
+   },
+   {
+    "plans": [
+     [
+      "test(p5)",
+      "test(p2)",
+      "test(p1)",
+      "discover(p1)"
+     ]
+    ],
+    "error": null,
+    "time": 0.231660573015688,
+    "steps": 4
+   },
+   {
+    "plans": [
+     [
+      "test(p5)",
+      "test(p2)",
+      "test(p1)",
+      "discover(p0)"
+     ]
+    ],
+    "error": null,
+    "time": 0.2947846000024583,
+    "steps": 4
+   }
+  ],
+  "time": 3.0333101370197255
+ },
+ "binary-search-p50": {
+  "worlds": [
+   {
+    "plans": [
+     [
+      "test(p10)",
+      "test(p41)",
+      "test(p23)",
+      "test(p30)",
+      "test(p25)",
+      "test(p24)",
+      "discover(p24)"
+     ]
+    ],
+    "error": null,
+    "time": 30.515166529017733,
+    "steps": 7
+   },
+   {
+    "plans": [
+     [
+      "test(p10)",
+      "test(p41)",
+      "test(p23)",
+      "test(p30)",
+      "test(p37)",
+      "test(p34)",
+      "test(p35)",
+      "test(p36)",
+      "discover(p36)"
+     ]
+    ],
+    "error": null,
+    "time": 50.8079090740066,
+    "steps": 9
+   },
+   {
+    "plans": [
+     [
+      "test(p10)",
+      "test(p9)",
+      "test(p3)",
+      "test(p2)",
+      "test(p1)",
+      "discover(p1)"
+     ]
+    ],
+    "error": null,
+    "time": 36.2163056669815,
+    "steps": 6
+   }
+  ],
+  "time": 117.5394422429963
+ },
+ "localize-p3": {
+  "worlds": [
+   {
+    "plans": [
+     [
+      "start()",
+      "move-right()",
+      "move-right()",
+      "move-up()",
+      "move-up()"
+     ]
+    ],
+    "error": null,
+    "time": 0.6388244919944555,
+    "steps": 5
+   },
+   {
+    "plans": [
+     [
+      "start()",
+      "move-right()",
+      "move-up()",
+      "move-up()"
+     ]
+    ],
+    "error": null,
+    "time": 0.7046935840044171,
+    "steps": 4
+   },
+   {
+    "plans": [
+     [
+      "start()",
+      "move-up()",
+      "move-up()"
+     ]
+    ],
+    "error": null,
+    "time": 0.5714481929899193,
+    "steps": 3
+   },
+   {
+    "plans": [
+     [
+      "start()",
+      "move-up()",
+      "move-right()",
+      "move-right()"
+     ]
+    ],
+    "error": null,
+    "time": 0.8827224549895618,
+    "steps": 4
+   },
+   {
+    "plans": [
+     [
+      "start()",
+      "move-up()"
+     ]
+    ],
+    "error": null,
+    "time": 0.6685554529831279,
+    "steps": 2
+   },
+   {
+    "plans": [
+     [
+      "start()",
+      "move-right()",
+      "move-right()"
+     ]
+    ],
+    "error": null,
+    "time": 0.4681844509905204,
+    "steps": 3
+   },
+   {
+    "plans": [
+     [
+      "start()",
+      "move-right()"
+     ]
+    ],
+    "error": null,
+    "time": 0.5198360059875995,
+    "steps": 2
+   },
+   {
+    "plans": [
+     [
+      "start()"
+     ]
+    ],
+    "error": null,
+    "time": 0.34583736601052806,
+    "steps": 1
+   }
+  ],
+  "time": 4.8002194369910285
+ },
+ "localize-p5": {
+  "worlds": [
+   {
+    "plans": null,
+    "error": "RuntimeError: No matching rule found!",
+    "time": 5.216703932994278,
+    "steps": null
+   },
+   {
+    "plans": null,
+    "error": "CycleError: Cycle detected",
+    "time": 5.399477705010213,
+    "steps": null
+   },
+   {
+    "plans": null,
+    "error": "CycleError: Cycle detected",
+    "time": 5.3903393340006005,
+    "steps": null
+   },
+   {
+    "plans": null,
+    "error": "RuntimeError: No matching rule found!",
+    "time": 7.331355413014535,
+    "steps": null
+   },
+   {
+    "plans": null,
+    "error": "RuntimeError: No matching rule found!",
+    "time": 5.563854967011139,
+    "steps": null
+   },
+   {
+    "plans": null,
+    "error": "RuntimeError: No matching rule found!",
+    "time": 8.228492486989126,
+    "steps": null
+   },
+   {
+    "plans": [
+     [
+      "start()",
+      "move-up()",
+      "move-up()",
+      "move-up()"
+     ]
+    ],
+    "error": null,
+    "time": 8.211804310994921,
+    "steps": 4
+   },
+   {
+    "plans": null,
+    "error": "RuntimeError: No matching rule found!",
+    "time": 5.098299247998511,
+    "steps": null
+   },
+   {
+    "plans": null,
+    "error": "CycleError: Cycle detected",
+    "time": 5.223933183006011,
+    "steps": null
+   },
+   {
+    "plans": null,
+    "error": "CycleError: Cycle detected",
+    "time": 5.235676381009398,
+    "steps": null
+   },
+   {
+    "plans": [
+     [
+      "start()",
+      "move-right()",
+      "move-up()",
+      "move-up()"
+     ]
+    ],
+    "error": null,
+    "time": 6.790937105979538,
+    "steps": 4
+   },
+   {
+    "plans": null,
+    "error": "RuntimeError: No matching rule found!",
+    "time": 5.2725232370139565,
+    "steps": null
+   },
+   {
+    "plans": null,
+    "error": "RuntimeError: No matching rule found!",
+    "time": 8.148218066984555,
+    "steps": null
+   },
+   {
+    "plans": [
+     [
+      "start()",
+      "move-up()"
+     ]
+    ],
+    "error": null,
+    "time": 6.657386589999078,
+    "steps": 2
+   },
+   {
+    "plans": null,
+    "error": "RuntimeError: No matching rule found!",
+    "time": 5.036014626995893,
+    "steps": null
+   },
+   {
+    "plans": null,
+    "error": "CycleError: Cycle detected",
+    "time": 5.223931223008549,
+    "steps": null
+   },
+   {
+    "plans": null,
+    "error": "CycleError: Cycle detected",
+    "time": 5.204208529990865,
+    "steps": null
+   },
+   {
+    "plans": [
+     [
+      "start()",
+      "move-right()"
+     ]
+    ],
+    "error": null,
+    "time": 5.272466533991974,
+    "steps": 2
+   },
+   {
+    "plans": [
+     [
+      "start()"
+     ]
+    ],
+    "error": null,
+    "time": 3.6213373429782223,
+    "steps": 1
+   }
+  ],
+  "time": 112.12724064601935
+ },
+ "localize-p7": {
+  "worlds": [
+   {
+    "plans": null,
+    "error": "RuntimeError: No matching rule found!",
+    "time": 17.294692919007502,
+    "steps": null
+   },
+   {
+    "plans": null,
+    "error": "RuntimeError: No matching rule found!",
+    "time": 17.54020505299559,
+    "steps": null
+   }
+  ],
+  "time": 34.834930295997765
+ },
+ "localize-p9": {
+  "worlds": [
+   {
+    "plans": null,
+    "error": "RuntimeError: No matching rule found!",
+    "time": 95.99331494802027,
+    "steps": null
+   }
+  ],
+  "time": 95.99332709997543
+ }
+}

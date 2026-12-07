@@ -74,6 +74,7 @@ python benchmark_execution.py benchmarks/execution_suite.json -o before.json
 python benchmark_execution.py benchmarks/execution_suite.json --reference before.json
 ```
 With `--reference`, it exits with status 1 if any plan or error differs. `--profile` prints a cProfile summary per instance.
+`benchmarks/reference_original.json` holds the results of the code before the execution speedups for `benchmarks/execution_suite.json` (plans must match, times are from one machine).
 
 `benchmarks/successor_dump.py` prints digests of the successor states seen on a seeded random walk; run it on two checkouts and diff the outputs to check that successor generation is unchanged. `tests/test_execution_speedups.py` compares the optimized effect application and feature evaluation with straightforward implementations.
 

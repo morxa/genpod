@@ -20,5 +20,35 @@
   "test_set": "domains/partially-observable-deterministic/binary-search/p50_test.pddl",
   "policy": "benchmarks/policies/binary_search.pickle",
   "worlds": 3
+ },
+ {
+  "name": "localize-p3",
+  "domain": "domains/partially-observable-deterministic/localize/d.pddl",
+  "problem": "domains/partially-observable-deterministic/localize/p3.pddl",
+  "test_set": "domains/partially-observable-deterministic/localize/p3_test.pddl",
+  "policy": "benchmarks/policies/localize.pickle"
+ },
+ {
+  "name": "localize-p5",
+  "domain": "domains/partially-observable-deterministic/localize/d.pddl",
+  "problem": "domains/partially-observable-deterministic/localize/p5.pddl",
+  "test_set": "domains/partially-observable-deterministic/localize/p5_test.pddl",
+  "policy": "benchmarks/policies/localize.pickle"
+ },
+ {
+  "name": "localize-p7",
+  "domain": "domains/partially-observable-deterministic/localize/d.pddl",
+  "problem": "domains/partially-observable-deterministic/localize/p7.pddl",
+  "test_set": "domains/partially-observable-deterministic/localize/p7_test.pddl",
+  "policy": "benchmarks/policies/localize.pickle",
+  "worlds": 2
+ },
+ {
+  "name": "localize-p9",
+  "domain": "domains/partially-observable-deterministic/localize/d.pddl",
+  "problem": "domains/partially-observable-deterministic/localize/p9.pddl",
+  "test_set": "domains/partially-observable-deterministic/localize/p9_test.pddl",
+  "policy": "benchmarks/policies/localize.pickle",
+  "worlds": 1
  }
 ]
