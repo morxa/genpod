@@ -435,39 +435,93 @@ def complement_literal(literal: Predicate, grounding: Grounding, state: State) -
                     return complements - not_x_in_state
         return set()
 
+class _StateView:
+    """A state given as a base state plus the atoms added to and removed from it.
+
+    apply_effect applies all literals of an effect to a view and builds the resulting frozenset once,
+    instead of copying the (possibly large) state for every literal. The view supports what
+    check_formula, eval_function_term and complement_literal need: membership, iteration and truthiness.
+    """
+
+    __slots__ = ("base", "added", "removed")
+
+    def __init__(self, base: State, added: Optional[set] = None, removed: Optional[set] = None):
+        self.base = base
+        # Invariant: added and removed are disjoint.
+        self.added = added if added is not None else set()
+        self.removed = removed if removed is not None else set()
+
+    def __contains__(self, atom) -> bool:
+        return atom in self.added or (atom not in self.removed and atom in self.base)
+
+    def __iter__(self):
+        return iter(self.materialize())
+
+    def __bool__(self) -> bool:
+        return bool(self.added) or sum(1 for atom in self.removed if atom in self.base) < len(self.base)
+
+    def add(self, atom) -> None:
+        self.removed.discard(atom)
+        self.added.add(atom)
+
+    def remove(self, atom) -> None:
+        self.added.discard(atom)
+        self.removed.add(atom)
+
+    def snapshot(self) -> "_StateView":
+        return _StateView(self.base, set(self.added), set(self.removed))
+
+    def materialize(self) -> State:
+        removed = {atom for atom in self.removed if atom in self.base}
+        added = {atom for atom in self.added if atom not in self.base}
+        if not removed and not added:
+            return self.base
+        return frozenset((self.base - removed) | added)
+
+
 def apply_effect(state: State, effect: Formula, grounding: Grounding) -> State:
+    if isinstance(state, _StateView):
+        _apply_effect(state, effect, grounding)
+        return state.materialize()
+    view = _StateView(frozenset(state))
+    _apply_effect(view, effect, grounding)
+    return view.materialize()
+
+
+def _apply_effect(state: _StateView, effect: Formula, grounding: Grounding) -> None:
+    """Apply effect to the view in place.
+
+    Same semantics as applying the effects one after the other to a copy of the state: the conditions
+    of the conditional effects in a conjunction are evaluated in the state before the conjunction.
+    """
     if isinstance(effect, And):
-        new_state = state
+        entry_state = state.snapshot()
         for sub_effect in effect.operands:
             if isinstance(sub_effect, When):
-                if check_formula(state, sub_effect.condition):
+                if check_formula(entry_state, sub_effect.condition):
                     log.debug("Applying effect %s due to When condition %s", sub_effect.effect, sub_effect.condition)
-                    new_state = apply_effect(new_state, sub_effect.effect, grounding)
-                else:
-                    continue
+                    _apply_effect(state, sub_effect.effect, grounding)
             else:
-                new_state = apply_effect(new_state, sub_effect, grounding)
-        return new_state
+                _apply_effect(state, sub_effect, grounding)
     elif isinstance(effect, Predicate):
-        new_state = state
         if effect.name == 'K_pos_EqualTo' and effect.terms[0] == effect.terms[1]:
-            return new_state
+            return
         if effect in state:
-            return state
+            return
         log.debug("Applying effect %s", effect)
         effect_complements = complement_literal(effect, grounding, state)
         all_effects = {effect} | effect_complements
-        removed = {inverse_literal(e) for e in all_effects}
-        return frozenset((state - removed) | all_effects)
+        for removed in {inverse_literal(e) for e in all_effects}:
+            state.remove(removed)
+        for added in all_effects:
+            state.add(added)
     elif isinstance(effect, Not):
         log.debug("Applying effect %s", effect)
-        return frozenset(state - {effect.argument})
+        state.remove(effect.argument)
     elif isinstance(effect, When):
         if check_formula(state, effect.condition):
             log.debug("Applying effect %s due to When condition %s", effect.effect, effect.condition)
-            return apply_effect(state, effect.effect, grounding)
-        else:
-            return state
+            _apply_effect(state, effect.effect, grounding)
     elif isinstance(effect, BinaryFunction):
         if isinstance(effect.operands[0], NumericFunction):
             fct = effect.operands[0]
@@ -497,7 +551,8 @@ def apply_effect(state: State, effect: Formula, grounding: Grounding) -> State:
         else:
             raise ValueError("Unknown effect type: {}".format(type(effect)))
         # log.debug(f'Change {fct} from {current_value} to {new_value}')
-        return frozenset([f for f in state if f != current_eval] + [FunctionEqualTo(fct, NumericValue(new_value))])
+        state.remove(current_eval)
+        state.add(FunctionEqualTo(fct, NumericValue(new_value)))
     else:
         raise ValueError("Unknown effect type: {}".format(type(effect)))
 
