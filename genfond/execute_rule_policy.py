@@ -114,11 +114,23 @@ def _effect_predicate_names(effect) -> set[str]:
     return set()
 
 
-def _changing_predicate_names(grounding: Grounding, actions: Collection[Action]) -> set[str]:
-    """Names of the predicates whose atoms may change when applying any of the given actions."""
+def _changing_predicate_names(grounding: Grounding, problem: Problem) -> set[str]:
+    """Names of the predicates whose atoms may change during execution, under-approximated.
+
+    These are the predicates in the effects of the actions, the observed predicates, the hidden
+    predicates, the inverse K predicates and the predicates sharing a variable with any of them. Sensing
+    actions also have effects on the other literals in the conditions of sensing models, but these only
+    derive knowledge about predicates that are hidden or already fully known; if they ever change an
+    atom of another predicate, _FeatureEvaluator detects it and falls back to evaluating the full state.
+    """
     names: set[str] = set()
-    for action in actions:
+    for action in grounding.grounded_actions:
         names |= _effect_predicate_names(action.effect)
+    for model in grounding.grounded_sensing_models:
+        names |= _effect_predicate_names(model.literal)
+    for world in getattr(problem, "hidden_predicates", None) or []:
+        for literal in world:
+            names |= _effect_predicate_names(literal)
     # Applying a K literal also changes its inverse and the other values of its variables.
     for name in list(names):
         if name.startswith("K_pos_"):
@@ -151,7 +163,6 @@ class _FeatureEvaluator:
         features: dict[str, Feature],
         config: dict,
         grounding: Grounding,
-        actions: Collection[Action],
     ):
         self.vocabulary = vocabulary
         self.domain = domain
@@ -159,20 +170,25 @@ class _FeatureEvaluator:
         self.features = features
         self.config = config
         self._full: Optional[tuple[InstanceInfo, dict]] = None
+        self.num_fallbacks = 0
         self.static_atoms: frozenset = frozenset()
         self.static_instance: Optional[InstanceInfo] = None
         self.static_mapping: dict = {}
         if config["include_actions"]:
             return
         instance, mapping = construct_instance_info(vocabulary, domain, problem, 0, config)
-        changing = _changing_predicate_names(grounding, actions)
+        changing = _changing_predicate_names(grounding, problem)
         self.static_atoms = frozenset(
             atom
             for atom in problem.init
             if isinstance(atom, Predicate) and atom.name not in changing and atom in mapping
         )
-        for atom in self.static_atoms | _get_state_from_goal(problem.goal, problem, problem.domain):
+        for atom in self.static_atoms | _get_state_from_goal(problem.goal, problem, problem.domain, grounding):
             instance.add_static_atom(atom.name, [str(t) for t in atom.terms])
+        # Use the atoms of the initial state as keys, so that most lookups succeed by identity.
+        for atom in problem.init:
+            if atom in mapping and atom not in self.static_atoms:
+                mapping[atom] = mapping.pop(atom)
         self.static_instance, self.static_mapping = instance, mapping
         log.debug("%d static atoms", len(self.static_atoms))
 
@@ -186,7 +202,9 @@ class _FeatureEvaluator:
             dynamic = state - self.static_atoms
             if len(state) - len(dynamic) == len(self.static_atoms):  # all static atoms are in the state
                 return dlplan.core.State(-1, self.static_instance, [self.static_mapping[atom] for atom in dynamic])
-            log.warning("State does not contain all static atoms, evaluating features on the full state")
+            if self.num_fallbacks == 0:
+                log.warning("A state does not contain all static atoms, evaluating features on the full state")
+            self.num_fallbacks += 1
         instance, mapping = self._full_instance()
         return _get_dlplan_state(instance, mapping, self.problem, state, self.config)
 
@@ -243,33 +261,76 @@ def state_string(state: State) -> str:
     return ",".join([str(p) for p in state])
 
 
+class _ExecutionContext:
+    """Everything needed to execute a policy that only depends on the domain, the problem and the policy."""
+
+    def __init__(self, domain: Domain, problem: Problem, policy: Policy, config: dict):
+        vocabulary = construct_vocabulary_info(domain, config)
+        factory = SyntacticElementFactory(vocabulary)
+        features: dict[str, Feature] = dict()
+        for feature in policy.features:
+            if feature.startswith("b_"):
+                features[feature] = factory.parse_boolean(feature)
+            elif feature.startswith("n_"):
+                features[feature] = factory.parse_numerical(feature)
+            else:
+                raise ValueError(f"Unknown feature type: {feature}")
+        # Equal to the initial state of every problem this context is used for. Start from these atoms
+        # so that set operations with the cached atoms can compare them by identity.
+        self.init = problem.init
+        log.debug("Grounding actions...")
+        self.grounding = Grounding(domain, problem)
+        self.sensing_actions = convert_sensing_model_to_actions(
+            self.grounding.grounded_sensing_models, self.grounding.grounded_observable_variables
+        )
+        log.debug("Grounding actions done.")
+        self.evaluator = _FeatureEvaluator(
+            vocabulary,
+            domain,
+            problem,
+            features,
+            config,
+            self.grounding,
+        )
+
+
+# The hidden worlds of a problem are separate problems that only differ in their hidden predicates.
+# Keep the contexts of the last few problems so that executing a policy on all worlds of a problem
+# grounds the problem only once.
+_CONTEXT_CACHE_SIZE = 2
+_context_cache: list[tuple[tuple, tuple, _ExecutionContext]] = []
+
+
+def _get_execution_context(domain: Domain, problem: Problem, policy: Policy, config: dict) -> _ExecutionContext:
+    identity = (domain, policy, config)
+    key = (
+        frozenset(problem.objects),
+        frozenset(problem.init),
+        problem.goal,
+        config["include_actions"],
+        config["include_action_params"],
+    )
+    for i, (cached_identity, cached_key, context) in enumerate(_context_cache):
+        if all(a is b for a, b in zip(cached_identity, identity)) and cached_key == key:
+            _context_cache.append(_context_cache.pop(i))
+            return context
+    context = _ExecutionContext(domain, problem, policy, config)
+    _context_cache.append((identity, key, context))
+    del _context_cache[:-_CONTEXT_CACHE_SIZE]
+    return context
+
+
 def execute_rule_policy(domain: Domain, problem: PartiallyObservableProblem, policy: Policy, config: dict) -> list[str]:
     plans = []
     log.info(
         f"Executing policy:\n{policy}\nin {domain.name} for problem {problem.name} with features {policy.features}"
     )
-    vocabulary = construct_vocabulary_info(domain, config)
-    factory = SyntacticElementFactory(vocabulary)
-    features = dict()
-    for feature in policy.features:
-        if feature.startswith("b_"):
-            features[feature] = factory.parse_boolean(feature)
-        elif feature.startswith("n_"):
-            features[feature] = factory.parse_numerical(feature)
-        else:
-            raise ValueError(f"Unknown feature type: {feature}")
-    # TODO _get_state_from_goal is internal
-    #goal_state = _get_state_from_goal(problem.goal, problem)
-    log.debug("Grounding actions...")
-    grounding = Grounding(domain, problem)
+    context = _get_execution_context(domain, problem, policy, config)
+    grounding = context.grounding
     grounded_actions = grounding.grounded_actions
-    grounded_sensing_models = grounding.grounded_sensing_models
-    sensing_actions = convert_sensing_model_to_actions(grounded_sensing_models, grounding.grounded_observable_variables)
-    log.debug("Grounding actions done.")
-    true_observations = grounding.problem.hidden_predicates.copy() if grounding.problem.hidden_predicates else []
-    evaluator = _FeatureEvaluator(
-        vocabulary, domain, problem, features, config, grounding, list(grounded_actions) + sensing_actions
-    )
+    sensing_actions = context.sensing_actions
+    evaluator = context.evaluator
+    true_observations = problem.hidden_predicates.copy() if problem.hidden_predicates else []
     sensing_actions_by_name: dict[str, list[Action]] = {}
     for sensing_action in sensing_actions:
         sensing_actions_by_name.setdefault(sensing_action.name, []).append(sensing_action)
@@ -277,8 +338,8 @@ def execute_rule_policy(domain: Domain, problem: PartiallyObservableProblem, pol
     for i in range(len(true_observations) if true_observations else 1):
         if true_observations:
             log.info(f"True observations for run {i}: {true_observations[i]}")
-        state = problem.init
-        for fact in problem.init:
+        state = context.init
+        for fact in context.init:
             for sensing_action in sensing_actions_by_name.get(observed_literal_to_action_name(fact), []):
                 state = apply_action_effect(state, sensing_action, grounding)
         trace: dict[State, State] = dict()

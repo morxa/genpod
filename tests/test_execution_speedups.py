@@ -153,14 +153,12 @@ def test_feature_evaluator_matches_full_state(instance):
         if arity == 2:
             feature = f"n_count(r_primitive({name},0,1))"
             features[feature] = factory.parse_numerical(feature)
-    evaluator = _FeatureEvaluator(
-        vocabulary, domain, problem, features, config, grounding, list(grounding.grounded_actions) + sensing_actions
-    )
+    evaluator = _FeatureEvaluator(vocabulary, domain, problem, features, config, grounding)
     assert evaluator.static_instance is not None
     instance, mapping = construct_instance_info(vocabulary, domain, problem, 0, config)
     for state in random_walk_states(problem, grounding, sensing_actions):
-        dynamic = state - evaluator.static_atoms
-        assert len(state) - len(dynamic) == len(evaluator.static_atoms), "static atom missing from a state"
         full_state = _get_dlplan_state(instance, mapping, problem, state, config)
         expected = {f: feature.evaluate(full_state) for f, feature in features.items()}
         assert evaluator.evaluate(state) == expected
+    # The static atoms are an under-approximation; they should hold in all states of these domains.
+    assert evaluator.num_fallbacks == 0

@@ -60,20 +60,25 @@ def construct_vocabulary_info(domain: Domain, config: Mapping) -> VocabularyInfo
 _goal_state_cache: dict[tuple[int, int, int], tuple[Formula, Problem, Domain, frozenset]] = {}
 
 
-def _get_state_from_goal(goal_formula: Formula, problem: Problem, domain: Domain) -> frozenset:
+def _get_state_from_goal(
+    goal_formula: Formula, problem: Problem, domain: Domain, grounding: Optional[Grounding] = None
+) -> frozenset:
+    """The goal atoms (with suffix _G) of the problem; grounding, if given, must be a grounding of the problem."""
     key = (id(goal_formula), id(problem), id(domain))
     cached = _goal_state_cache.get(key)
     if cached and cached[0] is goal_formula and cached[1] is problem and cached[2] is domain:
         return cached[3]
-    goal_state = _compute_state_from_goal(goal_formula, problem, domain)
+    goal_state = _compute_state_from_goal(goal_formula, problem, domain, grounding)
     # Keep references to the keys so that their ids cannot be reused while cached.
     _goal_state_cache[key] = (goal_formula, problem, domain, goal_state)
     return goal_state
 
 
-def _compute_state_from_goal(goal_formula: Formula, problem: Problem, domain: Domain) -> frozenset:
+def _compute_state_from_goal(
+    goal_formula: Formula, problem: Problem, domain: Domain, grounding: Optional[Grounding] = None
+) -> frozenset:
     #log.debug(f"goal formula: {goal_formula}")
-    states = apply_effect(frozenset(), goal_formula, grounding=Grounding(domain, problem))
+    states = apply_effect(frozenset(), goal_formula, grounding=grounding or Grounding(domain, problem))
     #assert len(states) == 1, f"Goal formula must define a unique goal state, found {len(states)} states: {states}"
     #state = next(iter(states))
     return frozenset(Predicate(f"{predicate.name}_G", *predicate.terms) for predicate in states)
