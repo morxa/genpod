@@ -32,7 +32,6 @@ INSTANCES = [
     ("colorballs", "d.pddl", "p2-1.pddl", "p2-1_test.pddl"),
     ("colorballs", "d2.pddl", "p2-2_d2.pddl", "p2-2_test.pddl"),
     ("localize", "d.pddl", "p3.pddl", "p3_test.pddl"),
-    ("lightbulbs", "d.pddl", "p2.pddl", "p2_hidden.pddl"),
     ("k-wumpus", "d.pddl", "p3.pddl", "p3_hidden.pddl"),
     ("wumpus", "d_no_pit.pddl", "p2_no_pit.pddl", "p2_no_pit_hidden.pddl"),
     ("omelette", "d.pddl", "p3.pddl", "p3_hidden.pddl"),

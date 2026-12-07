@@ -68,25 +68,31 @@ class K_Translator:
                 if GROUND_INSTANCE_GROUP_FACTOR <= 0:
                     raise ValueError("GROUND_INSTANCE_GROUP_FACTOR must be greater than 0")
 
+                first_world = None
                 for i in range(0, len(translated_list), GROUND_INSTANCE_GROUP_FACTOR):
                     translated_group = translated_list[i:i + GROUND_INSTANCE_GROUP_FACTOR]
                     log.debug(
                         f"Creating translated problem {problem.name}_{i} "
                         f"with hidden predicates group: {translated_group}"
                     )
-                    translated_problem = Problem(
-                                name=problem.name + f"_{i}",
-                                domain=self.translated_domain,
-                                objects=problem.objects,
-                                init=init,
-                                goal=goal,
-                                requirements=problem.requirements
-                            )
-                    self.translated_problems.append(
-                        PartiallyObservableProblem(translated_problem, translated_group)
-                    )
+                    if first_world is None:
+                        translated_problem = Problem(
+                                    name=problem.name + f"_{i}",
+                                    domain=self.translated_domain,
+                                    objects=problem.objects,
+                                    init=init,
+                                    goal=goal,
+                                    requirements=problem.requirements
+                                )
+                        first_world = PartiallyObservableProblem(translated_problem, translated_group)
+                        world = first_world
+                    else:
+                        # The worlds only differ in their name and hidden predicates; copying the first one
+                        # avoids checking the consistency of the (possibly large) problem for every world.
+                        world = first_world.with_hidden_predicates(problem.name + f"_{i}", translated_group)
+                    self.translated_problems.append(world)
                     log.debug(
-                        f"Created translated problem {translated_problem.name} "
+                        f"Created translated problem {world.name} "
                         f"with hidden predicates group: {translated_group}"
                     )
             else:
@@ -277,15 +283,16 @@ class K_Translator:
 
     def _get_problem_init(self, problem: Problem) -> set[Predicate]:
         """Get the initial state predicates from a problem."""
-        init = ensure_set([self.k_translate_formula(fact) for fact in problem.init])
+        # Add to a mutable set: copying the set for every added atom is quadratic in the number of atoms.
+        init = set(ensure_set([self.k_translate_formula(fact) for fact in problem.init]))
         grounded_domain_predicates = ground_domain_predicates(self.translated_domain, problem)
         state_vars = ground_state_variables(self.translated_domain, problem, grounded_domain_predicates, is_observable=False)
         #if Kx then K~x' for other X=x
         for key, var in state_vars.items():
             if len(var) == 1 and not any(l in init for l in var):
-                init = init | {inverse_literal(next(iter(var)))}
+                init.add(inverse_literal(next(iter(var))))
             elif any(l in init for l in var):
                 for l in var:
                     if l not in init:
-                        init = init | {inverse_literal(l)}
-        return init
+                        init.add(inverse_literal(l))
+        return frozenset(init)
