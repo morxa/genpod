@@ -1,3 +1,4 @@
+import functools
 import itertools
 from typing import Optional
 
@@ -319,7 +320,9 @@ def ground_state_variables(domain: Domain, problem: Problem, grounded_predicates
             raise ValueError("Unsupported formula type for state/observable variables")
     return grounded_state_vars
 
+@functools.lru_cache(maxsize=None)
 def inverse_literal(literal: Predicate) -> Predicate:
+    # Cached: this is called for many literals on every applied effect, and constructing a Predicate is slow.
     if literal.name.startswith("K_pos_"):
         return Predicate(f"K_neg_{literal.name[6:]}", *(literal.terms))
     elif literal.name.startswith("K_neg_"):
@@ -364,3 +367,17 @@ class Grounding:
         self.grounded_sensing_models = ground_sensing_models(domain, problem)
         self.grounded_state_variables = ground_state_variables(domain, problem, self.grounded_predicates, False)
         self.grounded_observable_variables = ground_state_variables(domain, problem, self.grounded_predicates, True)
+
+    @functools.cached_property
+    def state_and_observable_variables(self) -> dict[Predicate, set[Predicate]]:
+        """All state and observable variables; an observable variable replaces a state variable with the same key."""
+        return self.grounded_state_variables | self.grounded_observable_variables
+
+    @functools.cached_property
+    def variables_by_literal(self) -> dict[Predicate, list[set[Predicate]]]:
+        """For each literal, the values of all variables in state_and_observable_variables that contain it, in order."""
+        index: dict[Predicate, list[set[Predicate]]] = {}
+        for var in self.state_and_observable_variables.values():
+            for literal in var:
+                index.setdefault(literal, []).append(var)
+        return index

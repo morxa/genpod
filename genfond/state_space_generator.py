@@ -1,3 +1,4 @@
+import functools
 import itertools
 import logging
 import queue
@@ -133,6 +134,7 @@ def is_cnf(condition: Formula) -> bool:
     else:
         return False
 
+@functools.lru_cache(maxsize=None)
 def observed_literal_to_action_name(literal: Predicate) -> str:
     """Convert a literal to a valid action name that matches the regex [A-Za-z][-_A-Za-z0-9]*"""
     # Convert the entire literal to string, remove parentheses, and replace spaces with underscores
@@ -294,8 +296,57 @@ def get_effects_from_dnf(condition: Formula, literal: Formula) -> Formula:
     return And(*effect_list)
 
 def apply_action_effect(state: State, action: Action, grounding: Grounding) -> State:
-    log.debug(f"Applying action effect for action {action.name}")
+    log.debug("Applying action effect for action %s", action.name)
     return apply_effect(state, action.effect, grounding)
+
+
+class _SensingIndex:
+    """Lookups for the sensing actions of a grounding that do not depend on the state.
+
+    The lookups keep the first-match semantics of the linear searches they replace.
+    """
+
+    def __init__(self, grounding: Grounding, sensing_actions: list[Action]):
+        self.sensing_actions = sensing_actions
+        self.model_by_name: dict[str, SensingModel] = {}
+        for m in grounding.grounded_sensing_models:
+            self.model_by_name.setdefault(observed_literal_to_action_name(m.literal), m)
+        self.inverse_actions: dict[str, list[Action]] = {}
+        for sensing_action in sensing_actions:
+            if sensing_action.name in self.inverse_actions:
+                continue
+            model = self.model_by_name.get(sensing_action.name)
+            inverse_models = []
+            for key, predicate_set in grounding.grounded_observable_variables.items():
+                if model.literal in predicate_set or inverse_literal(model.literal) in predicate_set:
+                    if len(predicate_set) == 1:  # binary variable
+                        inverse_models.extend(
+                            [m for m in grounding.grounded_sensing_models if m.literal == inverse_literal(model.literal)]
+                        )
+                    else:
+                        inverse_models.extend(
+                            [m for m in grounding.grounded_sensing_models if m.literal in predicate_set - {model.literal}]
+                        )
+            if not inverse_models:
+                raise ValueError("No inverse model found for sensing model {}".format(model.literal))
+            inverse_names = {observed_literal_to_action_name(m.literal) for m in inverse_models}
+            self.inverse_actions[sensing_action.name] = [a for a in sensing_actions if a.name in inverse_names]
+        # For each sensing action name, the keys of the observable variables it observes, in order.
+        self.observed_variables: dict[str, list[Predicate]] = {}
+        for key, var in grounding.grounded_observable_variables.items():
+            if len(var) == 1:  # binary variable
+                var = var | {inverse_literal(next(iter(var)))}
+            for name in {observed_literal_to_action_name(p) for p in var}:
+                self.observed_variables.setdefault(name, []).append(key)
+
+
+def _get_sensing_index(grounding: Grounding, sensing_actions: list[Action]) -> _SensingIndex:
+    cache = grounding.__dict__.setdefault("_sensing_indices", {})
+    index = cache.get(id(sensing_actions))
+    if index is None or index.sensing_actions is not sensing_actions:
+        index = _SensingIndex(grounding, sensing_actions)
+        cache[id(sensing_actions)] = index
+    return index
 
 def apply_action_effect_with_observations(state: State, action: Action, grounding: Grounding, sensing_actions: list[Action], true_observations: set[Predicate]=None) -> tuple[set[State], set[Predicate]] | set[State]:
     if action:
@@ -304,18 +355,9 @@ def apply_action_effect_with_observations(state: State, action: Action, groundin
            update_true_obs = get_updated_true_observation(true_observations, state, action, grounding)
     new_states = set()
     applicable_sensing_actions = []
+    sensing_index = _get_sensing_index(grounding, sensing_actions)
     for sensing_action in sensing_actions:
-        model = next((m for m in grounding.grounded_sensing_models if observed_literal_to_action_name(m.literal) == sensing_action.name), None)
-        inverse_models = []
-        for key, predicate_set in grounding.grounded_observable_variables.items():
-            if model.literal in predicate_set or inverse_literal(model.literal) in predicate_set:
-                if len(predicate_set) == 1:         #binary variable
-                    inverse_models.extend([m for m in grounding.grounded_sensing_models if m.literal == inverse_literal(model.literal)])
-                else:
-                    inverse_models.extend([m for m in grounding.grounded_sensing_models if m.literal in predicate_set - {model.literal}])
-        if not inverse_models:
-            raise ValueError("No inverse model found for sensing model {}".format(model.literal))
-        inverse_actions = [a for a in sensing_actions if a.name in [observed_literal_to_action_name(m.literal) for m in inverse_models]]
+        inverse_actions = sensing_index.inverse_actions[sensing_action.name]
         #if check_formula(s_a, sensing_action.precondition) and not any(check_formula(s_a, im.condition) for im in inverse_models):
         if check_formula(s_a, sensing_action.precondition):
             if true_observations is not None and update_true_obs != true_observations:
@@ -329,14 +371,14 @@ def apply_action_effect_with_observations(state: State, action: Action, groundin
         return ({s_a}, update_true_obs) if true_observations is not None else {s_a}
     if true_observations is not None:
         #apply observations according to ground truth
-        log.debug(f"Applying true observations: {update_true_obs}")
+        log.debug("Applying true observations: %s", update_true_obs)
         observation_combinations = set()
         combo = set()
         conj_formula = And(*update_true_obs)
         s_a_aug = apply_effect(s_a, conj_formula, grounding)
         s_a_o = s_a
         for sensing_action in applicable_sensing_actions:
-            sensing_model = next((m for m in grounding.grounded_sensing_models if observed_literal_to_action_name(m.literal) == sensing_action.name), None)
+            sensing_model = sensing_index.model_by_name.get(sensing_action.name)
             if sensing_model and check_formula(s_a_aug, sensing_model.condition):
                 combo.add(sensing_action.name)
         observation_combinations.add(frozenset(combo))
@@ -347,18 +389,15 @@ def apply_action_effect_with_observations(state: State, action: Action, groundin
                 sensing_action = next((x for x in applicable_sensing_actions if x.name == action_name), None)
                 if sensing_action:
                     s_a_o = apply_action_effect(s_a_o, sensing_action, grounding)
-            log.debug(f"Applying observation combination: {combo}")
+            log.debug("Applying observation combination: %s", combo)
             new_states.add(s_a_o)
         #log.debug(f"Number of new states with observations: {len(new_states)}")
         return new_states, update_true_obs
     #applying observations as combinations of possible sensing in a state.
     grouped_sensing_actions = {}
     for sa in applicable_sensing_actions:
-        for key, var in grounding.grounded_observable_variables.items():
-            if len(var) == 1:         #binary variable
-                var = var | {inverse_literal(next(iter(var)))}
-            if sa.name in [observed_literal_to_action_name(p) for p in var]:
-                grouped_sensing_actions.setdefault(key, []).append(sa.name)
+        for key in sensing_index.observed_variables.get(sa.name, []):
+            grouped_sensing_actions.setdefault(key, []).append(sa.name)
     observation_combinations = itertools.product(*[group for group in grouped_sensing_actions.values() if group])
     for combo in observation_combinations:
         s_a_o = s_a
@@ -371,39 +410,38 @@ def apply_action_effect_with_observations(state: State, action: Action, groundin
         if ground_predicate_wumpus and ground_predicate_gold:
             if ground_predicate_wumpus[0].terms == ground_predicate_gold[0].terms:
                 continue  # invalid state: wumpus and gold in the same location'''
-        log.debug(f"Applying observation combination: {combo}")
+        log.debug("Applying observation combination: %s", combo)
         new_states.add(s_a_o)
     return new_states  # true_observations is None in this path
 
 def complement_literal(literal: Predicate, grounding: Grounding, state: State) -> set[Predicate]:
-    ground_predicates = grounding.grounded_predicates
-    state_vars = grounding.grounded_state_variables | grounding.grounded_observable_variables
+    variables_by_literal = grounding.variables_by_literal
     #if Kx then K~x' for other X=x
     if literal.name.startswith("K_pos_"):
-        for key, var in state_vars.items():
-            if literal in var:
-              complements = var - {literal}
-              return {inverse_literal(c) for c in complements}
+        variables = variables_by_literal.get(literal)
+        if variables:
+            complements = variables[0] - {literal}
+            return {inverse_literal(c) for c in complements}
         return set()
     #if K~x' for all X=x' except X=x, then Kx
     elif literal.name.startswith("K_neg_") and state:
-        for key, var in state_vars.items():
+        positive = inverse_literal(literal)
+        for var in variables_by_literal.get(positive, []):
             # if K_pos_x in var and var is not binary
-            if inverse_literal(literal) in var and literal not in var:
-                complements = var - {inverse_literal(literal)}
+            if literal not in var:
+                complements = var - {positive}
                 not_x_in_state = {c for c in complements if inverse_literal(c) in state}
                 if len(complements) - len(not_x_in_state) == 1:
                     return complements - not_x_in_state
         return set()
 
 def apply_effect(state: State, effect: Formula, grounding: Grounding) -> State:
-    assert all(isinstance(f, (Predicate, FunctionEqualTo)) for f in state)
     if isinstance(effect, And):
         new_state = state
         for sub_effect in effect.operands:
             if isinstance(sub_effect, When):
                 if check_formula(state, sub_effect.condition):
-                    log.debug(f"Applying effect {sub_effect.effect} due to When condition {sub_effect.condition}")
+                    log.debug("Applying effect %s due to When condition %s", sub_effect.effect, sub_effect.condition)
                     new_state = apply_effect(new_state, sub_effect.effect, grounding)
                 else:
                     continue
@@ -416,19 +454,17 @@ def apply_effect(state: State, effect: Formula, grounding: Grounding) -> State:
             return new_state
         if effect in state:
             return state
-        log.debug(f"Applying effect {effect}")
+        log.debug("Applying effect %s", effect)
         effect_complements = complement_literal(effect, grounding, state)
         all_effects = {effect} | effect_complements
-        for effect in all_effects:
-            if inverse_literal(effect) in state:
-                new_state = set(f for f in new_state if f != inverse_literal(effect))
-        return frozenset(new_state | all_effects)
+        removed = {inverse_literal(e) for e in all_effects}
+        return frozenset((state - removed) | all_effects)
     elif isinstance(effect, Not):
-        log.debug(f"Applying effect {effect}")
-        return frozenset(f for f in state if f != effect.argument)
+        log.debug("Applying effect %s", effect)
+        return frozenset(state - {effect.argument})
     elif isinstance(effect, When):
         if check_formula(state, effect.condition):
-            log.debug(f"Applying effect {effect.effect} due to When condition {effect.condition}")
+            log.debug("Applying effect %s due to When condition %s", effect.effect, effect.condition)
             return apply_effect(state, effect.effect, grounding)
         else:
             return state
