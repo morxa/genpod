@@ -65,6 +65,18 @@ After learning a policy and writing it to a file (by writing a policy file with 
 python execute_policy.py domains/non-deterministic/acrobatics/{domain.pddl,p0005.pddl} acrobatics.policy
 ```
 
+### Benchmarking policy execution
+
+`benchmark_execution.py` executes rule policies on the instances listed in a suite file, for every hidden world of their test sets, and reports the time per step. It fixes the random seed and the hash seed, so that the resulting plans can be compared between versions of the code:
+```
+python benchmark_execution.py benchmarks/execution_suite.json -o before.json
+# change the code
+python benchmark_execution.py benchmarks/execution_suite.json --reference before.json
+```
+With `--reference`, it exits with status 1 if any plan or error differs. `--profile` prints a cProfile summary per instance.
+
+`benchmarks/successor_dump.py` prints digests of the successor states seen on a seeded random walk; run it on two checkouts and diff the outputs to check that successor generation is unchanged. `tests/test_execution_speedups.py` compares the optimized effect application and feature evaluation with straightforward implementations.
+
 # Copyright
 
 All rights reserved by the authors.
