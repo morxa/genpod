@@ -43,7 +43,7 @@ def trans_deltas_to_effects(
 
 
 def feature_eval_to_cond(feature_str: str, feature_eval: int) -> Cond:
-    log.debug(f"eval to cond: {feature_str} -> {feature_eval}")
+    log.debug("eval to cond: %s -> %s", feature_str, feature_eval)
     if feature_str.startswith("b_"):
         if feature_eval:
             return Cond.TRUE
